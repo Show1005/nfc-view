@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>NFC View — NFCタグの内容を表示</title>
+    <meta
+      name="description"
+      content="NFC Setupで作成したNFCタグの内容（Wi-Fi・テキスト・連絡先）をブラウザ内で表示します。"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="app-header">
+        <h1 class="app-title">NFC View</h1>
+        <p class="app-subtitle">NFCタグの内容を表示します</p>
+      </header>
+
+      <section id="content" class="content" aria-live="polite"></section>
+
+      <footer class="app-footer">
+        <p class="privacy">
+          このページはURLの # 以降をブラウザ内で処理します。入力内容はサーバーに送信されません。
+        </p>
+      </footer>
+    </main>
+
+    <script src="script.js" defer></script>
+  </body>
+</html>

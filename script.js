@@ -121,7 +121,20 @@ function parseHash(rawHash) {
     return { type: 'text', encoded: h.slice(2) };
   }
 
-  // vCard: "v=BASE64URL"
+  // vCard compact: "v?n=...&p=...&e=...&o=...&u=..."
+  if (h === 'v' || h.startsWith('v?') || h.startsWith('v&')) {
+    const params = parseQuery(h.replace(/^v[?&]?/, ''));
+    return {
+      type: 'vcard-compact',
+      n: 'n' in params ? params.n : null,
+      p: 'p' in params ? params.p : null,
+      e: 'e' in params ? params.e : null,
+      o: 'o' in params ? params.o : null,
+      u: 'u' in params ? params.u : null,
+    };
+  }
+
+  // vCard legacy: "v=BASE64URL"
   if (h.startsWith('v=')) {
     return { type: 'vcard', encoded: h.slice(2) };
   }
@@ -229,6 +242,31 @@ function parseVCard(text) {
     result.name = structuredName;
   }
   return result;
+}
+
+// Escape special characters in a vCard property value per RFC 6350.
+function escapeVCardValue(value) {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\n/g, '\\n');
+}
+
+// Build a minimal vCard 3.0 string from compact query parameters.
+// Only includes lines for fields that are non-empty.
+function buildVCard(name, phone, email, org, url) {
+  const lines = ['BEGIN:VCARD', 'VERSION:3.0'];
+  if (name) {
+    lines.push('FN:' + escapeVCardValue(name));
+    lines.push('N:' + escapeVCardValue(name) + ';;;;');
+  }
+  if (phone) { lines.push('TEL:' + escapeVCardValue(phone)); }
+  if (email) { lines.push('EMAIL:' + escapeVCardValue(email)); }
+  if (org)   { lines.push('ORG:' + escapeVCardValue(org)); }
+  if (url)   { lines.push('URL:' + escapeVCardValue(url)); }
+  lines.push('END:VCARD');
+  return lines.join('\r\n') + '\r\n';
 }
 
 // Map a Wi-Fi security token to a display label.
@@ -455,6 +493,54 @@ function renderVCard(rawVCard, parsed) {
   return card('連絡先 (vCard)', children);
 }
 
+function renderCompactVCard(data) {
+  const name  = (data.n || '').trim();
+  const phone = (data.p || '').trim();
+  const email = (data.e || '').trim();
+  const org   = (data.o || '').trim();
+  const url   = (data.u || '').trim();
+
+  if (!name) {
+    return renderMessage('連絡先の名前が見つかりません。', 'error');
+  }
+
+  const children = [];
+  children.push(field('名前', name, { copy: true }));
+  if (phone) { children.push(field('電話番号', phone, { copy: true })); }
+  if (email) { children.push(field('メール',   email, { copy: true })); }
+  if (org)   { children.push(field('組織',     org,   { copy: true })); }
+  if (url)   { children.push(field('URL',      url,   { copy: true })); }
+
+  if (!phone && !email && !org && !url) {
+    children.push(
+      el('p', {
+        class: 'note',
+        text: '電話番号・メール・組織などの連絡先情報は含まれていません。',
+      })
+    );
+  }
+
+  const vcfText = buildVCard(name, phone, email, org, url);
+  const blob = new Blob([vcfText], { type: 'text/vcard;charset=utf-8' });
+  const blobUrl = URL.createObjectURL(blob);
+  activeObjectUrls.push(blobUrl);
+  children.push(
+    el('a', {
+      class: 'primary-btn',
+      text: '連絡先に追加',
+      attrs: { href: blobUrl, download: 'contact.vcf' },
+    })
+  );
+  children.push(
+    el('p', {
+      class: 'note',
+      text: 'iPhoneでは「連絡先に追加」をタップした後、表示される画面から手動で追加してください。端末やOSのバージョンによって動作が異なる場合があります。',
+    })
+  );
+
+  return card('連絡先 (vCard)', children);
+}
+
 function renderMessage(text, kind) {
   return el('div', { class: 'card card-' + (kind || 'info') }, [
     el('p', { class: 'message', text: text }),
@@ -508,6 +594,10 @@ function render() {
           'error'
         );
       }
+      break;
+
+    case 'vcard-compact':
+      node = renderCompactVCard(parsed);
       break;
 
     case 'vcard':
